@@ -167,11 +167,13 @@ services:
 
   # ---------------------------------------------------------------------------
   # StackStorm — SOAR workflow engine
-  # NOTE: StackStorm's all-in-one image takes 1-2 minutes to initialize.
+  # Optional integration with a prepared StackStorm deployment.
   # On first boot the soc_lab pack must be registered; see scripts/setup-stackstorm.sh.
   # ---------------------------------------------------------------------------
   stackstorm:
-    image: stackstorm/stackstorm:3.8.1
+    profiles: ["soar"]
+    # A configured deployment image must run its own foreground services.
+    image: ${ST2_IMAGE:-localhost/stackstorm-configured:3.8.1}
     container_name: soc-stackstorm
     depends_on:
       opensearch:
@@ -181,7 +183,7 @@ services:
       - ST2_AUTH_PASSWORD=${ST2_PASSWORD:?Set ST2_PASSWORD in .env}
       - SOC_RESPONSE_MODE=${SOC_RESPONSE_MODE:-simulation}
       - IRIS_BASE_URL=http://iris:8000
-      - VELOCIRAPTOR_BASE_URL=http://velociraptor:8889
+      - VELOCIRAPTOR_BASE_URL=https://velociraptor:8889
       - MISP_BASE_URL=http://misp
       - ABUSEIPDB_API_KEY=${ABUSEIPDB_API_KEY:-}
       - IPINFO_TOKEN=${IPINFO_TOKEN:-}
@@ -196,7 +198,7 @@ services:
       soc-net:
         ipv4_address: 172.20.0.14
     healthcheck:
-      test: ["CMD-SHELL", "curl -fsS http://localhost:9101/ 2>&1 | grep -q StackStorm || exit 0"]
+      test: ["CMD", "python3", "-c", "import http.client as h; c=h.HTTPConnection('127.0.0.1',9101,timeout=4); c.request('GET','/v1/actions'); r=c.getresponse(); raise SystemExit(r.status not in (200,401,403))"]
       interval: 30s
       timeout: 10s
       retries: 10
@@ -206,57 +208,61 @@ services:
   # ---------------------------------------------------------------------------
   # DFIR-IRIS — case management
   # ---------------------------------------------------------------------------
-  iris:
-    image: dfiriris/iris-webapp:v2.4.5
-    container_name: soc-iris
-    depends_on:
-      iris-db:
-        condition: service_healthy
-    environment:
-      - POSTGRES_SERVER=iris-db
-      - POSTGRES_PORT=5432
-      - POSTGRES_DB=${POSTGRES_DB:-iris_db}
-      - POSTGRES_USER=${POSTGRES_USER:-iris}
-      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
-      - IRIS_SECRET_KEY=${IRIS_SECRET_KEY:?Set IRIS_SECRET_KEY in .env}
-      - IRIS_SECURITY_PASSWORD_SALT=${IRIS_SECURITY_PASSWORD_SALT:?Set IRIS_SECURITY_PASSWORD_SALT in .env}
-      - IRIS_ADM_EMAIL=${IRIS_ADM_EMAIL:-admin@soc.lab}
-      - IRIS_ADM_USERNAME=${IRIS_ADM_USERNAME:-admin}
-      - IRIS_ADM_PASSWORD=${IRIS_ADMIN_PASSWORD:?Set IRIS_ADMIN_PASSWORD in .env}
-    volumes:
-      - iris-data:/home/iris/downloads
-    ports:
-      - "${IRIS_BIND_ADDRESS:-127.0.0.1}:8000:8000"
-    networks:
-      soc-net:
-        ipv4_address: 172.20.0.15
+  iris-broker:
+    <<: *restart
+    image: rabbitmq:3-alpine
+    networks: [soc-net]
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://localhost:8000/ 2>&1 | grep -q -i 'iris\\|dfir' || exit 0"]
-      interval: 30s
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 15s
       timeout: 10s
       retries: 10
-      start_period: 120s
+
+  iris:
+    image: ghcr.io/dfir-iris/iriswebapp_app:v2.4.29
+    container_name: soc-iris
+    command: ["./iris-entrypoint.sh", "iriswebapp"]
+    depends_on:
+      iris-db: {condition: service_healthy}
+      iris-broker: {condition: service_healthy}
+    environment: &iris-env
+      DOCKERIZED: "1"
+      CELERY_BROKER: amqp://iris-broker
+      POSTGRES_SERVER: iris-db
+      POSTGRES_PORT: "5432"
+      POSTGRES_USER: ${POSTGRES_USER:-iris}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+      POSTGRES_ADMIN_USER: ${POSTGRES_USER:-iris}
+      POSTGRES_ADMIN_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-iris_db}
+      IRIS_SECRET_KEY: ${IRIS_SECRET_KEY:?Set IRIS_SECRET_KEY}
+      IRIS_SECURITY_PASSWORD_SALT: ${IRIS_SECURITY_PASSWORD_SALT:?Set IRIS_SECURITY_PASSWORD_SALT}
+      IRIS_ADM_USERNAME: ${IRIS_ADM_USERNAME:-administrator}
+      IRIS_ADM_EMAIL: ${IRIS_ADM_EMAIL:-admin@soc.lab}
+      IRIS_ADM_PASSWORD: ${IRIS_ADMIN_PASSWORD:?Set IRIS_ADMIN_PASSWORD}
+    ports: ["${IRIS_BIND_ADDRESS:-127.0.0.1}:${IRIS_PORT:-8000}:8000"]
+    networks: [soc-net]
+    volumes: &iris-volumes
+      - iris-data:/home/iris/downloads
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/',timeout=5)"]
+      interval: 15s
+      timeout: 8s
+      retries: 12
+      start_period: 45s
     <<: *restart
 
   iris-worker:
-    image: dfiriris/iris-webapp:v2.4.5
-    container_name: soc-iris-worker
-    command: ./entrypoint-worker.sh
+    image: ghcr.io/dfir-iris/iriswebapp_app:v2.4.29
+    command: ["./wait-for-iriswebapp.sh", "iris:8000", "./iris-entrypoint.sh", "iris-worker"]
     depends_on:
-      iris-db:
-        condition: service_healthy
+      iris: {condition: service_healthy}
     environment:
-      - POSTGRES_SERVER=iris-db
-      - POSTGRES_PORT=5432
-      - POSTGRES_DB=${POSTGRES_DB:-iris_db}
-      - POSTGRES_USER=${POSTGRES_USER:-iris}
-      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
-      - IRIS_SECRET_KEY=${IRIS_SECRET_KEY:?Set IRIS_SECRET_KEY in .env}
-      - IRIS_SECURITY_PASSWORD_SALT=${IRIS_SECURITY_PASSWORD_SALT:?Set IRIS_SECURITY_PASSWORD_SALT in .env}
-    networks:
-      soc-net:
-        ipv4_address: 172.20.0.21
-    restart: unless-stopped
+      <<: *iris-env
+      IRIS_WORKER: "1"
+    networks: [soc-net]
+    volumes: *iris-volumes
+    <<: *restart
 
   iris-db:
     image: postgres:15-alpine
@@ -304,7 +310,7 @@ services:
       soc-net:
         ipv4_address: 172.20.0.17
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://localhost/ 2>&1 | grep -q -i 'misp' || exit 0"]
+      test: ["CMD-SHELL", "wget -qO- http://localhost/ 2>&1 | grep -q -i 'misp' || exit 1"]
       interval: 30s
       timeout: 10s
       retries: 10
@@ -352,13 +358,16 @@ services:
   # Ships a default server.config.yaml from configs/velociraptor/.
   # ---------------------------------------------------------------------------
   velociraptor:
-    image: weslambert/velociraptor:latest
+    image: wlambert/velociraptor:0.76.3
     container_name: soc-velociraptor
     environment:
-      - VELOCIRAPTOR_USER=${VELOCIRAPTOR_ADMIN_USER:-admin}
-      - VELOCIRAPTOR_PASSWORD=${VELOCIRAPTOR_ADMIN_PASSWORD:?Set VELOCIRAPTOR_ADMIN_PASSWORD in .env}
+      - VELOX_ROLE=administrator
+      - VELOX_FRONTEND_HOSTNAME=${VELOCIRAPTOR_HOSTNAME:-localhost}
+      - VELOX_SERVER_URL=https://${VELOCIRAPTOR_HOSTNAME:-localhost}:8001/
+      - VELOX_USER=${VELOCIRAPTOR_ADMIN_USER:-admin}
+      - VELOX_PASSWORD=${VELOCIRAPTOR_ADMIN_PASSWORD:?Set VELOCIRAPTOR_ADMIN_PASSWORD in .env}
     volumes:
-      - velociraptor-data:/opt/velociraptor
+      - velociraptor-data:/velociraptor
       - velociraptor-config:/etc/velociraptor
       - ./configs/velociraptor/server.config.yaml:/etc/velociraptor/server.config.yaml:ro
       - ./velociraptor:/var/velociraptor-artifacts:ro
@@ -369,7 +378,7 @@ services:
       soc-net:
         ipv4_address: 172.20.0.19
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://localhost:8889/ 2>&1 | grep -q -i 'velociraptor\\|app' || exit 0"]
+      test: ["CMD", "curl", "-ksS", "https://127.0.0.1:8889/"]
       interval: 30s
       timeout: 10s
       retries: 5
@@ -401,7 +410,7 @@ services:
       soc-net:
         ipv4_address: 172.20.0.20
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://localhost:8888/ 2>&1 | grep -q -i 'caldera\\|login' || exit 0"]
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8888/ 2>&1 | grep -q -i 'caldera\\|login' || exit 1"]
       interval: 30s
       timeout: 10s
       retries: 5

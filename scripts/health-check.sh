@@ -80,9 +80,14 @@ check_service_http "OpenSearch"      "http://${OPENSEARCH_BIND_ADDRESS:-127.0.0.
 check_service_http "Vector"          "http://${VECTOR_BIND_ADDRESS:-127.0.0.1}:8686/health"
 check_service_http "Dashboards"      "http://${DASHBOARDS_BIND_ADDRESS:-127.0.0.1}:5601/api/status"
 check_service_http "StackStorm"      "http://${STACKSTORM_BIND_ADDRESS:-127.0.0.1}:9101/"
-check_service_http "DFIR-IRIS"       "http://${IRIS_BIND_ADDRESS:-127.0.0.1}:8000/"
+check_service_http "DFIR-IRIS"       "http://${IRIS_BIND_ADDRESS:-127.0.0.1}:${IRIS_PORT:-8000}/"
 check_service_http "MISP"            "http://${MISP_BIND_ADDRESS:-127.0.0.1}:8080/"
-check_service_http "Velociraptor"    "http://${VELOCIRAPTOR_BIND_ADDRESS:-127.0.0.1}:8889/"
+# The lab GUI generates its own certificate on first boot.
+if curl -kfsS --max-time 4 "https://${VELOCIRAPTOR_BIND_ADDRESS:-127.0.0.1}:8889/" >/dev/null 2>&1; then
+  pass "Velociraptor GUI responded"
+else
+  warn "Velociraptor GUI unavailable"
+fi
 check_service_http "Caldera"         "http://${CALDERA_BIND_ADDRESS:-127.0.0.1}:8888/"
 
 echo "RESULT: PASS=$PASS WARN=$WARN FAIL=$FAIL"

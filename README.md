@@ -1,3 +1,8 @@
+
+> **Installation note**
+> Use a dedicated Linux lab host. Run the lab separately from other projects using the same ports. IRIS listens on http://127.0.0.1:8000 by default.
+> StackStorm is an optional integration. The upstream component image cannot start a complete service through `st2ctl`. For workflows that require SOAR, set `ST2_IMAGE` in `.env` to your prepared deployment image with an authenticated API on port 9101, Python 3, the StackStorm CLI, a foreground entrypoint and configured backing services. Run `docker compose --profile soar up -d --wait stackstorm` and verify authenticated access before registering packs. The core installation does not run StackStorm workflows.
+
 <div align="center">
 
 # 🛡️ Autonomous SOC Lab
@@ -389,7 +394,7 @@ This registers the following capabilities:
 | **OpenSearch API** | http://localhost:9200 | *Security disabled for local lab* | N/A |
 | **DFIR-IRIS Case Mgmt** | http://localhost:8000 | `admin@soc.lab` | Defined in `.env` (`IRIS_ADMIN_PASSWORD`) |
 | **MISP Threat Intel** | http://localhost:8080 | `admin@admin.test` | Defined in `.env` (`MISP_ADMIN_PASSPHRASE`) |
-| **Velociraptor DFIR** | http://localhost:8889 | `admin` | Defined in `.env` (`VELOCIRAPTOR_ADMIN_PASSWORD`) |
+| **Velociraptor DFIR** | https://localhost:8889 | `admin` | Defined in `.env` (`VELOCIRAPTOR_ADMIN_PASSWORD`) |
 | **MITRE Caldera** | http://localhost:8888 | `admin` | Defined in `.env` (`CALDERA_ADMIN_PASSWORD`) |
 | **StackStorm Webhook** | http://localhost:9101 | *API Token / Key* | Defined in `.env` (`ST2_API_KEY`) |
 
