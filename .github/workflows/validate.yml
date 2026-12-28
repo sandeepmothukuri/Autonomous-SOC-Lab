@@ -114,7 +114,7 @@ jobs:
           )
           fail=0
           for f in "${required[@]}"; do
-            test -f "$f" && echo "ok $f" || { echo "missing $f"; fail=1; }
+            if test -f "$f"; then echo "ok $f"; else echo "missing $f"; fail=1; fi
           done
           exit "$fail"
 

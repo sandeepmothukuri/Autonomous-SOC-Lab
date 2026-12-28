@@ -389,7 +389,7 @@ This registers the following capabilities:
 | **OpenSearch API** | http://localhost:9200 | *Security disabled for local lab* | N/A |
 | **DFIR-IRIS Case Mgmt** | http://localhost:8000 | `admin@soc.lab` | Defined in `.env` (`IRIS_ADMIN_PASSWORD`) |
 | **MISP Threat Intel** | http://localhost:8080 | `admin@admin.test` | Defined in `.env` (`MISP_ADMIN_PASSPHRASE`) |
-| **Velociraptor DFIR** | http://localhost:8889 | `admin` | Defined in `.env` (`VELOCIRAPTOR_ADMIN_PASSWORD`) |
+| **Velociraptor DFIR** | https://localhost:8889 | `admin` | Defined in `.env` (`VELOCIRAPTOR_ADMIN_PASSWORD`) |
 | **MITRE Caldera** | http://localhost:8888 | `admin` | Defined in `.env` (`CALDERA_ADMIN_PASSWORD`) |
 | **StackStorm Webhook** | http://localhost:9101 | *API Token / Key* | Defined in `.env` (`ST2_API_KEY`) |
 
