@@ -167,12 +167,13 @@ services:
 
   # ---------------------------------------------------------------------------
   # StackStorm — SOAR workflow engine
-  # NOTE: StackStorm's all-in-one image takes 1-2 minutes to initialize.
+  # Optional integration with a prepared StackStorm deployment.
   # On first boot the soc_lab pack must be registered; see scripts/setup-stackstorm.sh.
   # ---------------------------------------------------------------------------
   stackstorm:
-    image: stackstorm/st2:3.8.1
-    command: ["bash", "-ec", "st2ctl start && tail -f /dev/null"]
+    profiles: ["soar"]
+    # A configured deployment image must run its own foreground services.
+    image: ${ST2_IMAGE:-local/stackstorm-configured:latest}
     container_name: soc-stackstorm
     depends_on:
       opensearch:
@@ -197,7 +198,7 @@ services:
       soc-net:
         ipv4_address: 172.20.0.14
     healthcheck:
-      test: ["CMD-SHELL", "st2ctl status"]
+      test: ["CMD", "python3", "-c", "import http.client as h; c=h.HTTPConnection('127.0.0.1',9101,timeout=4); c.request('GET','/v1/actions'); r=c.getresponse(); raise SystemExit(r.status not in (200,401,403))"]
       interval: 30s
       timeout: 10s
       retries: 10

@@ -14,10 +14,15 @@ cd "$ROOT_DIR"
 Ctl=(docker exec -i soc-stackstorm st2)
 
 echo "==> Waiting for StackStorm API..."
+ready=false
 for _ in $(seq 1 30); do
-  if docker exec soc-stackstorm st2ctl status >/dev/null 2>&1; then break; fi
+  if "${Ctl[@]}" action list -n 1 >/dev/null 2>&1; then ready=true; break; fi
   sleep 5
 done
+if ! "$ready"; then
+  echo "StackStorm API unavailable. Configure the optional soar profile first." >&2
+  exit 1
+fi
 
 echo "==> Registering soc_lab pack..."
 "${Ctl[@]}" pack register soc_lab || "${Ctl[@]}" pack load /opt/stackstorm/packs/soc_lab

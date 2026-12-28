@@ -1,3 +1,8 @@
+
+> **Installation note**
+> Use a dedicated Linux lab host. Run the lab separately from other projects using the same ports. IRIS listens on http://127.0.0.1:8000 by default.
+> StackStorm is an optional integration. The upstream component image cannot start a complete service through `st2ctl`. For workflows that require SOAR, set `ST2_IMAGE` in `.env` to your prepared deployment image with an authenticated API on port 9101, Python 3, the StackStorm CLI, a foreground entrypoint and configured backing services. Run `docker compose --profile soar up -d --wait stackstorm` and verify authenticated access before registering packs. The core installation does not run StackStorm workflows.
+
 <div align="center">
 
 # 🛡️ Autonomous SOC Lab
